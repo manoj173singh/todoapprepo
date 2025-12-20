@@ -1,10 +1,11 @@
 trigger: none
 
 pool:
-  name: todoagent   # <-- aapka self-hosted Windows agent
+  name: todoagent   # self-hosted Windows agent (non-admin OK)
 
 variables:
   WORK_DIR: $(System.DefaultWorkingDirectory)/environments
+  TOOLS_DIR: $(Agent.TempDirectory)/tools
   SVC_CONN: todoserviceconnection
 
 parameters:
@@ -18,97 +19,113 @@ parameters:
 
 stages:
 
-# ==============================
-# STAGE 1: INSTALL + SCAN
-# ==============================
+# =====================================================
+# STAGE 1 : INSTALL TOOLS (NO ADMIN)
+# =====================================================
 - stage: SCANNING
   displayName: SECURITY SCANNING
   jobs:
-  - job: SCANNING_TOOLS
+  - job: INSTALL_AND_SCAN
     steps:
 
     - task: PowerShell@2
-      displayName: INSTALL SCANNING TOOLS
+      displayName: INSTALL SCANNING TOOLS (NO ADMIN)
       inputs:
         targetType: inline
         script: |
-          Write-Host "Installing Chocolatey"
-          if (!(Get-Command choco -ErrorAction SilentlyContinue)) {
-            Set-ExecutionPolicy Bypass -Scope Process -Force
-            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-            Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-          }
+          New-Item -ItemType Directory -Force -Path "$(TOOLS_DIR)"
 
-          choco install tflint -y
-          choco install tfsec -y
-          choco install terrascan -y
-          choco install python -y
+          Write-Host "Downloading TFLINT"
+          Invoke-WebRequest `
+            https://github.com/terraform-linters/tflint/releases/latest/download/tflint_windows_amd64.zip `
+            -OutFile tflint.zip
+          Expand-Archive tflint.zip "$(TOOLS_DIR)\tflint"
 
-          refreshenv
-          pip install --upgrade pip
-          pip install checkov
+          Write-Host "Downloading TFSEC"
+          Invoke-WebRequest `
+            https://github.com/aquasecurity/tfsec/releases/latest/download/tfsec-windows-amd64.exe `
+            -OutFile "$(TOOLS_DIR)\tfsec.exe"
 
+          Write-Host "Downloading TERRASCAN"
+          Invoke-WebRequest `
+            https://github.com/tenable/terrascan/releases/latest/download/terrascan_windows_amd64.exe `
+            -OutFile "$(TOOLS_DIR)\terrascan.exe"
+
+          Write-Host "Downloading CHECKOV"
+          Invoke-WebRequest `
+            https://github.com/bridgecrewio/checkov/releases/latest/download/checkov_windows_amd64.exe `
+            -OutFile "$(TOOLS_DIR)\checkov.exe"
+
+          $env:PATH = "$(TOOLS_DIR);$(TOOLS_DIR)\tflint;$env:PATH"
+
+    # =========================
+    # TFLINT
+    # =========================
     - task: CmdLine@2
       displayName: TFLINT SCAN
       continueOnError: true
       inputs:
         script: |
-          tflint --recursive -f junit > tflint.xml
+          "$(TOOLS_DIR)\tflint\tflint.exe" --recursive -f junit > tflint.xml
 
     - task: PublishTestResults@2
-      displayName: TFLINT RESULT
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tflint.xml
 
+    # =========================
+    # CHECKOV
+    # =========================
     - task: CmdLine@2
       displayName: CHECKOV SCAN
       continueOnError: true
       inputs:
         script: |
-          checkov -d . -o junitxml > checkov.xml
+          "$(TOOLS_DIR)\checkov.exe" -d . -o junitxml > checkov.xml
 
     - task: PublishTestResults@2
-      displayName: CHECKOV RESULT
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: checkov.xml
 
+    # =========================
+    # TFSEC
+    # =========================
     - task: CmdLine@2
       displayName: TFSEC SCAN
       continueOnError: true
       inputs:
         script: |
-          tfsec . -f junit > tfsec.xml
+          "$(TOOLS_DIR)\tfsec.exe" . -f junit > tfsec.xml
 
     - task: PublishTestResults@2
-      displayName: TFSEC RESULT
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tfsec.xml
 
+    # =========================
+    # TERRASCAN
+    # =========================
     - task: CmdLine@2
       displayName: TERRASCAN SCAN
       continueOnError: true
       inputs:
         script: |
-          terrascan scan -o junit-xml > terrascan.xml
+          "$(TOOLS_DIR)\terrascan.exe" scan -o junit-xml > terrascan.xml
 
     - task: PublishTestResults@2
-      displayName: TERRASCAN RESULT
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: terrascan.xml
 
 
-# ==============================
-# STAGE 2: TERRAFORM INIT + VALIDATE
-# ==============================
-- stage: TERRAFORM_BUILD
-  displayName: TERRAFORM BUILD
+# =====================================================
+# STAGE 2 : TERRAFORM
+# =====================================================
+- stage: TERRAFORM
   dependsOn: SCANNING
   jobs:
-  - job: TERRAFORM
+  - job: TERRAFORM_JOB
     steps:
 
     - task: TerraformInstaller@1
@@ -133,27 +150,3 @@ stages:
         provider: azurerm
         command: validate
         workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
-
-
-# ==============================
-# STAGE 3: TERRAFORM PLAN
-# ==============================
-- stage: TERRAFORM_PLAN
-  displayName: TERRAFORM PLAN
-  dependsOn: TERRAFORM_BUILD
-  jobs:
-  - job: PLAN
-    steps:
-
-    - task: TerraformInstaller@1
-      displayName: INSTALL TERRAFORM
-      inputs:
-        terraformVersion: latest
-
-    - task: TerraformTask@5
-      displayName: TERRAFORM PLAN
-      inputs:
-        provider: azurerm
-        command: plan
-        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
-        environmentServiceNameAzureRM: $(SVC_CONN)
