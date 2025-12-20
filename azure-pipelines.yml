@@ -18,9 +18,9 @@ parameters:
 
 stages:
 
-# =========================
-# SCANNING STAGE
-# =========================
+# =========================================================
+# 🔐 STAGE 1 : SECURITY & QUALITY SCANS
+# =========================================================
 - stage: SCANNING_TOOLS
   displayName: SECURITY SCANS
   jobs:
@@ -28,7 +28,14 @@ stages:
     displayName: RUN SCANNING TOOLS
     steps:
 
-    # 🔹 INSTALL TOOLS (FIXED)
+    # 🔹 PYTHON (pip issue FIX)
+    - task: UsePythonVersion@0
+      displayName: INSTALL PYTHON
+      inputs:
+        versionSpec: '3.9'
+        addToPath: true
+
+    # 🔹 INSTALL ALL TOOLS
     - task: PowerShell@2
       displayName: INSTALL SCANNING TOOLS
       inputs:
@@ -52,8 +59,8 @@ stages:
           Write-Host "##vso[task.prependpath]$toolDir\terrascan"
 
           Write-Host "Installing CHECKOV"
-          pip install --user checkov
-          Write-Host "##vso[task.prependpath]$env:APPDATA\Python\Python39\Scripts"
+          python -m pip install --upgrade pip
+          python -m pip install checkov
 
     # 🔹 TFLINT
     - task: CmdLine@2
@@ -67,7 +74,6 @@ stages:
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tflint.xml
-        testRunTitle: TFLINT
 
     # 🔹 CHECKOV
     - task: CmdLine@2
@@ -81,7 +87,6 @@ stages:
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: checkov.xml
-        testRunTitle: CHECKOV
 
     # 🔹 TFSEC
     - task: CmdLine@2
@@ -95,7 +100,6 @@ stages:
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tfsec.xml
-        testRunTitle: TFSEC
 
     # 🔹 TERRASCAN
     - task: CmdLine@2
@@ -109,34 +113,57 @@ stages:
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: terrascan.xml
-        testRunTitle: TERRASCAN
 
-# =========================
-# BUILD / VALIDATE
-# =========================
+# =========================================================
+# 🏗 STAGE 2 : TERRAFORM INIT + VALIDATE
+# =========================================================
 - stage: BUILD
   displayName: TERRAFORM BUILD
+  dependsOn: SCANNING_TOOLS
   jobs:
   - job: BUILD
     steps:
+
     - task: TerraformInstaller@1
       inputs:
-        terraformVersion: latest
+        terraformVersion: 'latest'
 
     - task: TerraformTask@5
       displayName: TERRAFORM INIT
       inputs:
         provider: azurerm
         command: init
-        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
-        backendServiceArm: $(SVC_CONN)
-        backendAzureRmStorageAccountName: todostorage110
-        backendAzureRmContainerName: todocontainer
-        backendAzureRmKey: terraform.tfstate
+        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
+        backendServiceArm: '$(SVC_CONN)'
+        backendAzureRmStorageAccountName: 'todostorage110'
+        backendAzureRmContainerName: 'todocontainer'
+        backendAzureRmKey: 'terraform.tfstate'
 
     - task: TerraformTask@5
       displayName: TERRAFORM VALIDATE
       inputs:
         provider: azurerm
         command: validate
-        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
+        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
+
+# =========================================================
+# 📜 STAGE 3 : TERRAFORM PLAN
+# =========================================================
+- stage: TERRAFORM_PLAN
+  displayName: TERRAFORM PLAN
+  dependsOn: BUILD
+  jobs:
+  - job: PLAN
+    steps:
+
+    - task: TerraformInstaller@1
+      inputs:
+        terraformVersion: 'latest'
+
+    - task: TerraformTask@5
+      displayName: TERRAFORM PLAN
+      inputs:
+        provider: azurerm
+        command: plan
+        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
+        environmentServiceNameAzureRM: '$(SVC_CONN)'
