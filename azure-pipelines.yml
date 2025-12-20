@@ -7,7 +7,7 @@ parameters:
    default: dev
    values:
      - dev
-     - proud
+     - prod
 
 
 
@@ -22,7 +22,7 @@ steps:
   inputs:
     provider: 'azurerm'
     command: 'init'
-    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
+    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/${{ parameters.Environment }}'
     backendServiceArm: 'todoserviceconnection'
     backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
     backendAzureRmStorageAccountName: 'todostorageaccount4'
