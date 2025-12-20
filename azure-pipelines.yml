@@ -8,22 +8,12 @@ steps:
     terraformVersion: 'latest'
 
 - task: TerraformTask@5
-  displayName:  terraform init
   inputs:
     provider: 'azurerm'
     command: 'init'
+    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
     backendServiceArm: 'todoserviceconnection'
     backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
-    backendAzureRmResourceGroupName: 'todorg'
     backendAzureRmStorageAccountName: 'todostorageaccount4'
     backendAzureRmContainerName: 'todocontainer4'
     backendAzureRmKey: 'terraform.tfstate'
-
-- task: TerraformTask@5
-  displayName: terraform plan
-  inputs:
-    provider: 'azurerm'
-    command: 'plan'
-    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
-    environmentServiceNameAzureRM: 'todoserviceconnection'
-    environmentAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
