@@ -17,3 +17,10 @@ steps:
     backendAzureRmStorageAccountName: 'todostorageaccount4'
     backendAzureRmContainerName: 'todocontainer4'
     backendAzureRmKey: 'terraform.tfstate'
+
+- task: TerraformTask@5
+  inputs:
+    provider: 'azurerm'
+    command: 'plan'
+    environmentServiceNameAzureRM: 'todoserviceconnection'
+    environmentAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
