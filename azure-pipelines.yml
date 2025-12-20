@@ -1,13 +1,13 @@
 trigger: none
 
-parameters:
- - name: Environment
-   displayName: env
-   type: string
-   default: dev
-   values:
-     - dev
-     - prod
+# parameters:
+#  - name: Environment
+#    displayName: env
+#    type: string
+#    default: dev
+#    values:
+#      - dev
+#      - prod
 
 
 
@@ -22,9 +22,9 @@ steps:
   inputs:
     provider: 'azurerm'
     command: 'init'
-    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/${{ parameters.Environment }}'
+    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
     backendServiceArm: 'todoserviceconnection'
     backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
     backendAzureRmStorageAccountName: 'todostorageaccount4'
     backendAzureRmContainerName: 'todocontainer4'
-    backendAzureRmKey: '${{ parameters.Environment }}.terraform.tfstate'
+    backendAzureRmKey: 'terraform.tfstate'
