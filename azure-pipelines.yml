@@ -1,5 +1,16 @@
 trigger: none
 
+parameters:
+ - name: Environment
+   displayName: env
+   type: string
+   default: dev
+   values:
+     - dev
+     - proud
+
+
+
 pool: todoagent
 
 steps:
@@ -16,4 +27,4 @@ steps:
     backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
     backendAzureRmStorageAccountName: 'todostorageaccount4'
     backendAzureRmContainerName: 'todocontainer4'
-    backendAzureRmKey: 'terraform.tfstate'
+    backendAzureRmKey: '${{ parameters.Environment }}.terraform.tfstate'
