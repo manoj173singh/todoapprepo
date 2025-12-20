@@ -18,6 +18,7 @@ jobs:
    displayName: scanning tool
    steps:
     - task: PowerShell@2
+      displayName: tflint scan
       inputs:
         targetType: 'inline'
         script: 'tflint --chdir=$(System.DefaultWorkingDirectory) /--recursive'
