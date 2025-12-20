@@ -135,8 +135,8 @@ stages:
         command: init
         workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
         backendServiceArm: '$(SVC_CONN)'
-        backendAzureRmStorageAccountName: 'todostorage110'
-        backendAzureRmContainerName: 'todocontainer'
+        backendAzureRmStorageAccountName: 'todostorageaccount4'
+        backendAzureRmContainerName: 'todocontainer4'
         backendAzureRmKey: 'terraform.tfstate'
 
     - task: TerraformTask@5
