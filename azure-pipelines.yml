@@ -1,11 +1,12 @@
 trigger: none
 
 pool:
-  name: todoagent   # ✅ aapka self-hosted agent
+  name: todoagent   # self-hosted Windows agent
 
 variables:
   WORK_DIR: $(System.DefaultWorkingDirectory)/environments
   SVC_CONN: todoserviceconnection
+  TOOLS_DIR: $(Agent.TempDirectory)/tools
 
 parameters:
 - name: environments
@@ -17,153 +18,135 @@ parameters:
     - prod
 
 stages:
-
-# =========================================================
-# 🔐 STAGE 1 : SECURITY & QUALITY SCANS
-# =========================================================
-- stage: SCANNING_TOOLS
-  displayName: SECURITY SCANS
+# =========================
+# SCANNING STAGE
+# =========================
+- stage: SCANNING
+  displayName: SECURITY SCANNING
   jobs:
-  - job: SCANS
-    displayName: RUN SCANNING TOOLS
+  - job: SCANNING
     steps:
 
-    # 🔹 PYTHON (pip issue FIX)
+    # Install Python (pip issue fix)
     - task: UsePythonVersion@0
-      displayName: INSTALL PYTHON
       inputs:
-        versionSpec: '3.9'
-        addToPath: true
+        versionSpec: '3.x'
 
-    # 🔹 INSTALL ALL TOOLS
+    # Install all scanning tools in TEMP (no admin issue)
     - task: PowerShell@2
       displayName: INSTALL SCANNING TOOLS
       inputs:
         targetType: inline
         script: |
-          $toolDir = "$(Agent.TempDirectory)\tools"
-          New-Item -ItemType Directory -Force -Path $toolDir
+          New-Item -ItemType Directory -Force -Path "$(TOOLS_DIR)"
 
           Write-Host "Installing TFLINT"
-          Invoke-WebRequest https://github.com/terraform-linters/tflint/releases/download/v0.50.3/tflint_windows_amd64.zip -OutFile $toolDir\tflint.zip
-          Expand-Archive $toolDir\tflint.zip -DestinationPath $toolDir\tflint -Force
-          Write-Host "##vso[task.prependpath]$toolDir\tflint"
+          Invoke-WebRequest https://github.com/terraform-linters/tflint/releases/latest/download/tflint_windows_amd64.zip -OutFile tflint.zip
+          Expand-Archive tflint.zip "$(TOOLS_DIR)"
+          $env:PATH += ";$(TOOLS_DIR)"
 
           Write-Host "Installing TFSEC"
-          Invoke-WebRequest https://github.com/aquasecurity/tfsec/releases/download/v1.28.4/tfsec-windows-amd64.exe -OutFile $toolDir\tfsec.exe
-          Write-Host "##vso[task.prependpath]$toolDir"
+          Invoke-WebRequest https://github.com/aquasecurity/tfsec/releases/latest/download/tfsec-windows-amd64.exe -OutFile "$(TOOLS_DIR)\tfsec.exe"
+          $env:PATH += ";$(TOOLS_DIR)"
 
           Write-Host "Installing TERRASCAN"
-          Invoke-WebRequest https://github.com/tenable/terrascan/releases/download/v1.18.3/terrascan_1.18.3_Windows_x86_64.zip -OutFile $toolDir\terrascan.zip
-          Expand-Archive $toolDir\terrascan.zip -DestinationPath $toolDir\terrascan -Force
-          Write-Host "##vso[task.prependpath]$toolDir\terrascan"
+          Invoke-WebRequest https://github.com/tenable/terrascan/releases/latest/download/terrascan_1.19.1_Windows_x86_64.zip -OutFile terrascan.zip
+          Expand-Archive terrascan.zip "$(TOOLS_DIR)"
+          $env:PATH += ";$(TOOLS_DIR)"
 
           Write-Host "Installing CHECKOV"
           python -m pip install --upgrade pip
-          python -m pip install checkov
+          pip install checkov
 
-    # 🔹 TFLINT
+    # TFLINT
     - task: CmdLine@2
       displayName: TFLINT SCAN
       continueOnError: true
       inputs:
         script: |
           tflint --recursive -f junit > tflint.xml
+        workingDirectory: $(System.DefaultWorkingDirectory)
 
     - task: PublishTestResults@2
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tflint.xml
 
-    # 🔹 CHECKOV
+    # CHECKOV
     - task: CmdLine@2
       displayName: CHECKOV SCAN
       continueOnError: true
       inputs:
         script: |
           checkov -d . -o junitxml > checkov.xml
+        workingDirectory: $(System.DefaultWorkingDirectory)
 
     - task: PublishTestResults@2
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: checkov.xml
 
-    # 🔹 TFSEC
+    # TFSEC
     - task: CmdLine@2
       displayName: TFSEC SCAN
       continueOnError: true
       inputs:
         script: |
           tfsec . -f junit -O tfsec.xml
+        workingDirectory: $(System.DefaultWorkingDirectory)
 
     - task: PublishTestResults@2
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: tfsec.xml
 
-    # 🔹 TERRASCAN
+    # TERRASCAN
     - task: CmdLine@2
       displayName: TERRASCAN SCAN
       continueOnError: true
       inputs:
         script: |
           terrascan scan -o junit-xml > terrascan.xml
+        workingDirectory: $(System.DefaultWorkingDirectory)
 
     - task: PublishTestResults@2
       inputs:
         testResultsFormat: JUnit
         testResultsFiles: terrascan.xml
 
-# =========================================================
-# 🏗 STAGE 2 : TERRAFORM INIT + VALIDATE
-# =========================================================
-- stage: BUILD
-  displayName: TERRAFORM BUILD
-  dependsOn: SCANNING_TOOLS
+# =========================
+# TERRAFORM BUILD
+# =========================
+- stage: TERRAFORM
+  displayName: TERRAFORM BUILD & PLAN
   jobs:
-  - job: BUILD
+  - job: TERRAFORM
     steps:
 
     - task: TerraformInstaller@1
+      displayName: INSTALL TERRAFORM
       inputs:
-        terraformVersion: 'latest'
+        terraformVersion: '1.6.6'
 
-    - task: TerraformTask@5
+    - task: CmdLine@2
       displayName: TERRAFORM INIT
       inputs:
-        provider: azurerm
-        command: init
-        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
-        backendServiceArm: '$(SVC_CONN)'
-        backendAzureRmStorageAccountName: 'todostorageaccount4'
-        backendAzureRmContainerName: 'todocontainer4'
-        backendAzureRmKey: 'terraform.tfstate'
+        script: |
+          terraform init ^
+            -backend-config="storage_account_name=todostorageaccount4" ^
+            -backend-config="container_name=todocontainer4" ^
+            -backend-config="key=terraform.tfstate" ^
+            -backend-config="use_azuread_auth=true"
+        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
 
-    - task: TerraformTask@5
+    - task: CmdLine@2
       displayName: TERRAFORM VALIDATE
       inputs:
-        provider: azurerm
-        command: validate
-        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
+        script: terraform validate
+        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
 
-# =========================================================
-# 📜 STAGE 3 : TERRAFORM PLAN
-# =========================================================
-- stage: TERRAFORM_PLAN
-  displayName: TERRAFORM PLAN
-  dependsOn: BUILD
-  jobs:
-  - job: PLAN
-    steps:
-
-    - task: TerraformInstaller@1
-      inputs:
-        terraformVersion: 'latest'
-
-    - task: TerraformTask@5
+    - task: CmdLine@2
       displayName: TERRAFORM PLAN
       inputs:
-        provider: azurerm
-        command: plan
-        workingDirectory: '$(WORK_DIR)/${{ parameters.environments }}'
-        environmentServiceNameAzureRM: '$(SVC_CONN)'
+        script: terraform plan
+        workingDirectory: $(WORK_DIR)/${{ parameters.environments }}
