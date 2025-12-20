@@ -22,7 +22,7 @@ jobs:
       displayName: tflint scan
       inputs:
         targetType: 'inline'
-        script: 'tflint --chdir=$(System.DefaultWorkingDirectory) /--recursive'
+        script: 'tflint --chdir=$(System.DefaultWorkingDirectory) --recursive'
 
  - job: terraforminitjob
    displayName: terrafom install
