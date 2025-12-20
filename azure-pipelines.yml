@@ -13,38 +13,49 @@ trigger: none
 
 pool: todoagent
 
-steps:
-- task: TerraformInstaller@1
-  displayName: terraform install
-  inputs:
-    terraformVersion: 'latest'
+jobs:
+ - job: scanjob
+   displayName: scanning tool
+   steps:
+    - task: PowerShell@2
+      inputs:
+        targetType: 'inline'
+        script: 'tflint --chdir=$(System.DefaultWorkingDirectory) /--recursive'
 
-- task: TerraformTask@5
-  displayName: terraform init
-  inputs:
-    provider: 'azurerm'
-    command: 'init'
-    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
-    backendServiceArm: 'todoserviceconnection'
-    backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
-    backendAzureRmStorageAccountName: 'todostorageaccount4'
-    backendAzureRmContainerName: 'todocontainer4'
-    backendAzureRmKey: 'terraform.tfstate'
+ - job: terraforminitjob
+   displayName: terrafom install
+   steps:
+    - task: TerraformInstaller@1
+      displayName: terraform install
+      inputs:
+        terraformVersion: 'latest'
 
-- task: TerraformTask@5
-  displayName: terraform init and plan
-  inputs:
-    provider: 'azurerm'
-    command: 'init'
-    backendServiceArm: 'todoserviceconnection'
-    backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
-    backendAzureRmStorageAccountName: 'todostorageaccount4'
-    backendAzureRmContainerName: 'todocontainer4'
-    backendAzureRmKey: 'terraform.tfstate'
+    - task: TerraformTask@5
+      displayName: terraform init
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
+        backendServiceArm: 'todoserviceconnection'
+        backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
+        backendAzureRmStorageAccountName: 'todostorageaccount4'
+        backendAzureRmContainerName: 'todocontainer4'
+        backendAzureRmKey: 'terraform.tfstate'
 
-- task: TerraformTask@5
-  inputs:
-    provider: 'azurerm'
-    command: 'plan'
-    workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
-    environmentServiceNameAzureRM: 'todoserviceconnection'
+    - task: TerraformTask@5
+      displayName: terraform init and plan
+      inputs:
+        provider: 'azurerm'
+        command: 'init'
+        backendServiceArm: 'todoserviceconnection'
+        backendAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
+        backendAzureRmStorageAccountName: 'todostorageaccount4'
+        backendAzureRmContainerName: 'todocontainer4'
+        backendAzureRmKey: 'terraform.tfstate'
+
+    - task: TerraformTask@5
+      inputs:
+        provider: 'azurerm'
+        command: 'plan'
+        workingDirectory: '$(System.DefaultWorkingDirectory)/Environment/Dev'
+        environmentServiceNameAzureRM: 'todoserviceconnection'
