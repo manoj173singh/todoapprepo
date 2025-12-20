@@ -22,5 +22,6 @@ steps:
   inputs:
     provider: 'azurerm'
     command: 'plan'
+    workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
     environmentServiceNameAzureRM: 'todoserviceconnection'
     environmentAzureRmOverrideSubscriptionID: '80357092-9dcb-4069-b418-ce29822785dc'
